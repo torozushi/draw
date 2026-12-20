@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pencilお絵かき</title>
+<meta name="claude:search" content="iPadのApple Pencilで手書きできるシンプルなお絵かきキャンバス。筆圧に応じて線の太さが変わり、色や太さの変更、消しゴム、元に戻す・やり直し、画像として保存ができる。スケッチパッドや落書きアプリに近い。">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#e9eaee; --bar:#fbfbfc; --fg:#1d1f24; --muted:#6a6e78; --line:#d4d6dd;
+  --accent:#2f5bea; --accent-fg:#fff; --btn:#f0f1f4; --shadow:0 1px 3px rgba(20,24,40,.18),0 8px 24px rgba(20,24,40,.10);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121317; --bar:#1c1e24; --fg:#ececf0; --muted:#9a9eaa; --line:#34373f;
+    --accent:#6f8dff; --accent-fg:#0d1024; --btn:#2a2d35; --shadow:0 1px 3px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121317; --bar:#1c1e24; --fg:#ececf0; --muted:#9a9eaa; --line:#34373f;
+  --accent:#6f8dff; --accent-fg:#0d1024; --btn:#2a2d35; --shadow:0 1px 3px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;height:100%;overflow:hidden;display:flex;flex-direction:column;
+  background:var(--bg);color:var(--fg);
+  font:500 14px/1.3 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+  padding:8px max(12px,env(safe-area-inset-left,0px)) 8px max(12px,env(safe-area-inset-right,0px));
+  background:var(--bar);border-bottom:1px solid var(--line);
+}
+.grp{display:flex;align-items:center;gap:6px}
+.grp+.grp{padding-left:14px;border-left:1px solid var(--line)}
+button{
+  font:inherit;color:var(--fg);background:var(--btn);border:1px solid transparent;
+  min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;cursor:pointer;
+}
+button:disabled{opacity:.35;cursor:default}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sw{min-width:34px;width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;border:2px solid var(--bar);box-shadow:0 0 0 1px var(--line)}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 3px var(--accent)}
+.size{display:flex;align-items:center;gap:8px;color:var(--muted)}
+input[type=range]{width:120px;height:44px;accent-color:var(--accent)}
+.dot{display:inline-block;border-radius:50%;background:var(--fg);flex:none}
+.dotbox{width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+.fing{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--muted)}
+.fing input{width:22px;height:22px;accent-color:var(--accent)}
+.st{position:absolute;left:max(24px,env(safe-area-inset-left,0px));bottom:20px;padding:3px 9px;border-radius:99px;background:var(--bar);color:var(--muted);font-size:12px;pointer-events:none;opacity:.9}
+#wrap{flex:1;min-height:0;position:relative;touch-action:none;padding:12px max(12px,env(safe-area-inset-left,0px)) 12px max(12px,env(safe-area-inset-right,0px))}
+#paper{position:relative;touch-action:none;width:100%;height:100%;background:#fff;border-radius:6px;box-shadow:var(--shadow);overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.ov{position:fixed;inset:0;z-index:5;background:rgba(10,12,18,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.ov[hidden]{display:none}
+.ov img{max-width:100%;max-height:70%;background:#fff;border-radius:6px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.ov p{margin:0;color:#fff;text-align:center;max-width:32em;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="描画ツール">
+  <div class="grp">
+    <button id="bPen" aria-pressed="true">ペン</button>
+    <button id="bEr" aria-pressed="false">消しゴム</button>
+  </div>
+  <div class="grp" id="sws" role="group" aria-label="色"></div>
+  <div class="grp size">
+    <span>太さ</span>
+    <input id="sz" type="range" min="1" max="24" value="4" aria-label="線の太さ">
+    <span class="dotbox"><span class="dot" id="dot"></span></span>
+  </div>
+  <div class="grp">
+    <button id="bUn" aria-label="元に戻す" disabled>元に戻す</button>
+    <button id="bRe" aria-label="やり直し" disabled>やり直し</button>
+    <button id="bCl">全消去</button>
+    <button id="bSv">画像で保存</button>
+  </div>
+  <label class="fing"><input type="checkbox" id="fg">指でも描く</label>
+  
+</div>
+<div id="wrap"><div id="paper"><canvas id="cv"></canvas></div><span class="st" id="st">Apple Pencilで描けます</span></div>
+<div class="ov" id="ov" hidden>
+  <img id="shot" alt="描いた絵">
+  <p>画像を長押しして「“写真”に追加」を選ぶと保存できます。</p>
+  <button id="bX">閉じる</button>
+</div>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var cv=$('#cv'),ctx=cv.getContext('2d'),paper=$('#paper');
+  var COLORS=[['#1d1f24','黒'],['#e03131','赤'],['#f08c00','オレンジ'],['#2f9e44','緑'],['#1c7ed6','青'],['#7048e8','紫']];
+  var strokes=[],redoStack=[],cur=null,tool='pen',color=COLORS[0][0],size=4,finger=false,dpr=1,W=0,H=0,clearTimer=null;
+
+  /* UI */
+  var sws=$('#sws');
+  COLORS.forEach(function(c,i){
+    var b=document.createElement('button');
+    b.className='sw';b.style.background=c[0];b.setAttribute('aria-label',c[1]);
+    b.setAttribute('aria-pressed',i===0?'true':'false');
+    b.onclick=function(){color=c[0];setTool('pen');[].forEach.call(sws.children,function(x){x.setAttribute('aria-pressed','false')});b.setAttribute('aria-pressed','true');dot()};
+    sws.appendChild(b);
+  });
+  function setTool(t){tool=t;$('#bPen').setAttribute('aria-pressed',t==='pen');$('#bEr').setAttribute('aria-pressed',t==='eraser');dot()}
+  function dot(){var d=$('#dot'),s=tool==='eraser'?size*4:size;s=Math.min(s,26);d.style.width=d.style.height=s+'px';d.style.background=tool==='eraser'?'transparent':color;d.style.border=tool==='eraser'?'1.5px solid currentColor':'0'}
+  $('#bPen').onclick=function(){setTool('pen')};
+  $('#bEr').onclick=function(){setTool('eraser')};
+  $('#sz').oninput=function(e){size=+e.target.value;dot()};
+  $('#fg').onchange=function(e){finger=e.target.checked};
+  function sync(){$('#bUn').disabled=!strokes.length;$('#bRe').disabled=!redoStack.length}
+  $('#bUn').onclick=function(){if(!strokes.length)return;redoStack.push(strokes.pop());render();sync()};
+  $('#bRe').onclick=function(){if(!redoStack.length)return;strokes.push(redoStack.pop());render();sync()};
+  $('#bCl').onclick=function(){
+    var b=$('#bCl');
+    if(clearTimer){clearTimeout(clearTimer);clearTimer=null;b.textContent='全消去';strokes.push({clear:true});redoStack=[];render();sync();return}
+    b.textContent='もう一度タップ';
+    clearTimer=setTimeout(function(){clearTimer=null;b.textContent='全消去'},2500);
+  };
+  $('#bSv').onclick=function(){
+    var o=document.createElement('canvas');o.width=cv.width;o.height=cv.height;
+    var c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,o.width,o.height);c.drawImage(cv,0,0);
+    $('#shot').src=o.toDataURL('image/png');$('#ov').hidden=false;
+  };
+  $('#bX').onclick=function(){$('#ov').hidden=true};
+
+  /* Drawing */
+  function mid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
+  function wd(s,p){return s.tool==='eraser'?s.size*4:Math.max(1.2,s.size*(.35+1.3*p))}
+  function begin(s){
+    ctx.globalCompositeOperation=s.tool==='eraser'?'destination-out':'source-over';
+    ctx.strokeStyle=ctx.fillStyle=s.color;ctx.lineCap=ctx.lineJoin='round';
+  }
+  function drawDot(s){var p=s.pts[0];begin(s);ctx.beginPath();ctx.arc(p.x,p.y,wd(s,p.p)/2,0,Math.PI*2);ctx.fill()}
+  function drawPiece(s,i){
+    var p=s.pts,a=i===1?p[0]:mid(p[i-2],p[i-1]),c=p[i-1],b=mid(p[i-1],p[i]);
+    begin(s);ctx.lineWidth=wd(s,c.p);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);ctx.stroke();
+  }
+  function drawTail(s){
+    var p=s.pts,n=p.length-1;if(n<1)return;
+    var a=mid(p[n-1],p[n]);begin(s);ctx.lineWidth=wd(s,p[n].p);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(p[n].x,p[n].y);ctx.stroke();
+  }
+  function drawAll(s){
+    if(s.pts.length===1){drawDot(s);return}
+    for(var i=1;i<s.pts.length;i++)drawPiece(s,i);
+    drawTail(s);
+  }
+  function render(){
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);
+    for(var i=0;i<strokes.length;i++){var s=strokes[i];if(s.clear){ctx.clearRect(0,0,W,H);continue}drawAll(s)}
+    if(cur)drawAll(cur);
+  }
+  function resize(){
+    var r=paper.getBoundingClientRect(),d=Math.max(1,window.devicePixelRatio||1);
+    if(r.width===W&&r.height===H&&d===dpr)return;
+    dpr=d;W=r.width;H=r.height;
+    cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);render();
+  }
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(paper);
+  window.addEventListener('resize',resize);resize();
+
+  function pt(e){
+    var r=cv.getBoundingClientRect(),raw=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
+    var prev=cur.pts[cur.pts.length-1],p=prev?prev.p*.6+raw*.4:raw;
+    return{x:e.clientX-r.left,y:e.clientY-r.top,p:p};
+  }
+  cv.addEventListener('pointerdown',function(e){
+    if(cur&&e.pointerType!=='pen')return;
+    if(cur)end({pointerId:cur.pid});
+    if(e.pointerType==='touch'&&!finger)return;
+    e.preventDefault();
+    if(e.pointerType==='pen')$('#st').textContent='Apple Pencil を検出しました';
+    try{cv.setPointerCapture(e.pointerId)}catch(_){}
+    cur={tool:(e.buttons&32)?'eraser':tool,color:color,size:size,pid:e.pointerId,pts:[]};
+    cur.pts.push(pt(e));drawDot(cur);
+  });
+  cv.addEventListener('pointermove',function(e){
+    if(!cur||e.pointerId!==cur.pid)return;
+    e.preventDefault();
+    var list=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!list.length)list=[e];
+    for(var i=0;i<list.length;i++){
+      var q=pt(list[i]),l=cur.pts[cur.pts.length-1];
+      if(Math.hypot(q.x-l.x,q.y-l.y)<.6)continue;
+      cur.pts.push(q);drawPiece(cur,cur.pts.length-1);
+    }
+  });
+  function end(e){
+    if(!cur||e.pointerId!==cur.pid)return;
+    if(cur.pts.length>1)drawTail(cur);
+    strokes.push(cur);cur=null;redoStack=[];sync();
+  }
+  cv.addEventListener('pointerup',end);
+  cv.addEventListener('pointercancel',end);
+  cv.addEventListener('lostpointercapture',end);
+  cv.addEventListener('contextmenu',function(e){e.preventDefault()});
+  ['touchstart','touchmove'].forEach(function(n){cv.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
+  ['gesturestart','gesturechange'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()})});
+  dot();
+})();
+</script>
+</body>
+</html>
